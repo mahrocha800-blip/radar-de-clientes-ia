@@ -3,16 +3,22 @@
 Central de inteligência comercial para profissionais, MEIs e empresas
 encontrarem compradores potenciais para seus produtos e serviços.
 
-## Estado atual (Fase 2 — fundação pública)
+## Estado atual (Fase 3 — app funcional)
 
-- Interface navegável completa (Next.js + TypeScript + Tailwind), pt-BR,
-  responsiva, identidade azul-marinho/neon.
-- Estrutura preparada para Supabase (Auth + banco com RLS) e hospedagem Vercel.
-- Dados exibidos nas telas internas são de **demonstração**, sempre com selo
-  DEMONSTRAÇÃO. Nenhum comprador fictício é apresentado como real.
-- Nenhuma mensagem é disparada automaticamente: abordagens só saem com
-  aprovação do usuário.
-- Pagamentos reais ainda não estão ativos.
+- Site público: https://radar-de-clientes-ia.vercel.app (deploy automático
+  a partir deste repositório).
+- Login/cadastro reais (Supabase Auth compartilhado) e salvamento de
+  verdade nas tabelas `radar_*` com RLS por usuário: negócio, produtos,
+  oportunidades, conversas do CRM.
+- Radar com pesquisa real em fontes públicas, qualificação 0–100 com
+  motivo, contato só quando consta na fonte, limites de plano conferidos
+  no servidor (gratuito: 3 varreduras/mês, 20 oportunidades).
+- Mensagens personalizadas com revisão e aprovação; registro no CRM como
+  enviada só após confirmação do usuário. Nenhum disparo automático.
+- Admin travado por `radar_admin_roles`; planos com preços/limites reais
+  e ativação manual após pagamento confirmado fora do app. Cobrança
+  automática ainda não ativa (aguarda auditoria final e autorização).
+- Detalhes e pendências honestas em `FASE-3.md`.
 
 ## Rodando localmente
 

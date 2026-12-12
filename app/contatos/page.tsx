@@ -1,28 +1,28 @@
-import { Shell, PageTitle, DemoBadge } from "@/components/ui";
-import { prospectsDemo } from "@/lib/demo";
+import { Shell, PageTitle, ProspectCard, EmptyState } from "@/components/ui";
+import { ManualProspectForm } from "@/components/forms";
+import { getProspects } from "@/lib/data";
 
-export default function ContatosPage() {
+
+export default async function ContatosPage() {
+  const real = (await getProspects()).filter((p) => !p.is_demo);
   return (
     <Shell>
       <PageTitle titulo="Contatos comerciais" desc="Somente canais comerciais públicos, sempre com a fonte verificável ao lado." />
-      <section className="grid gap-4 md:grid-cols-2">
-        {prospectsDemo.map((p) => (
-          <article key={p.nome} className="card p-5">
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="font-bold text-white">{p.nome}</h2>
-              <DemoBadge />
-            </div>
-            <dl className="mt-3 space-y-1 text-sm">
-              <div><dt className="inline font-semibold text-cyan-200">Canal: </dt><dd className="inline text-cyan-100/85">{p.canal}</dd></div>
-              <div><dt className="inline font-semibold text-cyan-200">Fonte: </dt><dd className="inline text-cyan-100/85">{p.fonte}</dd></div>
-              <div><dt className="inline font-semibold text-cyan-200">Cidade: </dt><dd className="inline text-cyan-100/85">{p.cidade}</dd></div>
-            </dl>
-          </article>
-        ))}
-      </section>
+      {real.length === 0 ? (
+        <EmptyState titulo="Nenhum contato ainda" desc="Os contatos encontrados pelo radar aparecem aqui. Você também pode adicionar manualmente abaixo." />
+      ) : (
+        <section className="grid gap-4 md:grid-cols-2">
+          {real.map((p) => <ProspectCard key={p.id} prospect={p} />)}
+        </section>
+      )}
+      <h2 className="mb-3 mt-8 text-lg font-bold text-white">Adicionar oportunidade manualmente</h2>
+      <ManualProspectForm />
       <p className="mt-4 text-xs text-cyan-100/55">
         Regra do sistema: nada de dados pessoais privados nem listas compradas — só contato comercial divulgado publicamente.
       </p>
     </Shell>
   );
 }
+
+// Rota dinâmica (sessão + banco): sem prerender.
+export const instant = false;

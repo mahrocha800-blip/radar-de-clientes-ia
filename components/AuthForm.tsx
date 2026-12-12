@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient, supabaseConfigured } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/client";
 
 // Telas de autenticação preparadas para o Supabase Auth.
 // Enquanto o Supabase não estiver configurado, avisa honestamente
@@ -16,7 +16,6 @@ export function AuthForm({ modo }: { modo: "login" | "cadastro" }) {
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [carregando, setCarregando] = useState(false);
-  const configurado = supabaseConfigured();
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -24,19 +23,24 @@ export function AuthForm({ modo }: { modo: "login" | "cadastro" }) {
     setAviso("");
     const supabase = createClient();
     if (!supabase) {
-      setAviso("Autenticação em preparação: o Supabase ainda não foi conectado nesta etapa. Nenhuma conta foi criada.");
+      setAviso("Autenticação indisponível no momento. Nenhuma conta foi criada.");
       return;
     }
     setCarregando(true);
     try {
       if (modo === "cadastro") {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password: senha,
           options: { data: { display_name: nome } },
         });
         if (error) throw error;
-        setAviso("Cadastro criado. Se a confirmação por e-mail estiver ativa, confirme pelo link enviado e depois entre.");
+        if (data.session) {
+          router.push("/painel");
+          router.refresh();
+        } else {
+          setAviso("Cadastro criado. Entre com seu e-mail e senha para começar.");
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
         if (error) throw error;
@@ -61,9 +65,9 @@ export function AuthForm({ modo }: { modo: "login" | "cadastro" }) {
             ? "Comece a encontrar compradores para o seu negócio."
             : "Acesse sua central de inteligência comercial."}
         </p>
-        {!configurado && (
+        {(
           <p className="mt-4 rounded-lg border border-amber-300/40 bg-amber-400/10 p-3 text-xs text-amber-100">
-            Etapa de fundação: login preparado para Supabase Auth, conexão na próxima etapa.
+            Login seguro conectado. Se você já tem conta em outro sistema da administradora com o mesmo e-mail, entre com a mesma senha.
           </p>
         )}
         <form onSubmit={enviar} className="mt-5 space-y-3">

@@ -1,42 +1,48 @@
-"use client";
+import { Shell, PageTitle, ProspectCard, EmptyState } from "@/components/ui";
+import { RadarSearchForm } from "@/components/forms";
+import { ensureProfile, getPlans, getProspects, getSearches, getUsage, getUser } from "@/lib/data";
+import { effectiveLimits } from "@/lib/types";
 
-import { useState } from "react";
-import { Shell, PageTitle, DemoBadge, ScoreBar } from "@/components/ui";
-import { prospectsDemo } from "@/lib/demo";
 
-export default function RadarPage() {
-  const [termo, setTermo] = useState("");
-  const [rodou, setRodou] = useState(false);
+export default async function RadarPage() {
+  const { user } = await getUser();
+  const profile = await ensureProfile();
+  const [prospects, searches, plans] = await Promise.all([getProspects(), getSearches(), getPlans()]);
+  const plan = plans.find((p) => p.id === profile?.plan) ?? plans[0];
+  const limits = plan ? effectiveLimits(plan) : { search: 3, prospect: 20 };
+  const usage = user ? await getUsage(user.id) : { searchesThisMonth: 0, prospectsTotal: 0 };
+  const real = prospects.filter((p) => !p.is_demo);
+  const latestSearchId = searches[0]?.id;
+  const latest = latestSearchId ? real.filter((p) => p.search_id === latestSearchId) : [];
+
   return (
     <Shell>
-      <PageTitle titulo="Radar de Clientes" desc="Pesquisas comerciais em fontes públicas, com qualificação automática." />
-      <form
-        className="card flex flex-col gap-3 p-5 sm:flex-row"
-        onSubmit={(e) => { e.preventDefault(); setRodou(true); }}
-      >
-        <input className="input flex-1" value={termo} onChange={(e) => setTermo(e.target.value)}
-          placeholder="Ex.: pizzarias em Macaúbas-BA sem site" required />
-        <button className="btn-primary">Rodar radar</button>
-      </form>
-      {rodou && (
-        <p className="mt-4 rounded-lg border border-amber-300/40 bg-amber-400/10 p-3 text-sm text-amber-100">
-          A pesquisa real (web + IA) é a próxima etapa e ainda não está conectada.
-          Abaixo, o resultado de demonstração de como os achados vão aparecer.
-        </p>
+      <PageTitle titulo="Radar de Clientes" desc="Pesquisa real em fontes públicas: empresas encontradas com canal, contato público e fonte verificável, qualificadas de 0 a 100." />
+      <RadarSearchForm
+        usageText={`Plano ${plan?.name ?? "Gratuito"}: ${usage.searchesThisMonth}/${limits.search} varreduras neste mês · ${usage.prospectsTotal}/${limits.prospect} oportunidades salvas. Contato só entra se constar na fonte pública; nada é enviado sem sua aprovação.`}
+      />
+      {latest.length > 0 && (
+        <>
+          <h2 className="mb-3 mt-8 text-lg font-bold text-white">
+            Última varredura: “{searches[0].query}”
+          </h2>
+          <section className="grid gap-4 md:grid-cols-2">
+            {latest.map((p) => <ProspectCard key={p.id} prospect={p} />)}
+          </section>
+        </>
       )}
-      <section className="mt-6 grid gap-4 md:grid-cols-2">
-        {prospectsDemo.map((p) => (
-          <article key={p.nome} className="card p-5">
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="font-bold text-white">{p.nome}</h2>
-              <DemoBadge />
-            </div>
-            <p className="mt-1 text-xs text-cyan-100/60">{p.segmento} · {p.cidade}</p>
-            <p className="mt-2 text-sm text-cyan-100/80">{p.motivo}</p>
-            <div className="mt-3"><ScoreBar score={p.score} /></div>
-          </article>
-        ))}
-      </section>
+      <h2 className="mb-3 mt-8 text-lg font-bold text-white">Todas as oportunidades ({real.length})</h2>
+      {real.length === 0 ? (
+        <EmptyState titulo="Nenhuma oportunidade ainda"
+          desc="Rode a primeira varredura acima, por exemplo: pizzarias em Macaúbas-BA sem site." />
+      ) : (
+        <section className="grid gap-4 md:grid-cols-2">
+          {real.map((p) => <ProspectCard key={p.id} prospect={p} />)}
+        </section>
+      )}
     </Shell>
   );
 }
+
+// Rota dinâmica (sessão + banco): sem prerender.
+export const instant = false;

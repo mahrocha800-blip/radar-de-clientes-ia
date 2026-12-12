@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { modulos } from "@/lib/demo";
+import { CHANNEL_LABEL, STATUS_LABEL, brl, type Prospect } from "@/lib/types";
+import { DeleteProspectButton, StatusSelect } from "@/components/forms";
 
 export function DemoBadge() {
   return (
@@ -32,8 +34,6 @@ export function ScoreBar({ score }: { score: number }) {
   );
 }
 
-// Casca das telas internas: navegação lateral no computador,
-// barra rolável no celular.
 export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 lg:flex-row">
@@ -52,5 +52,72 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </aside>
       <main className="min-w-0 flex-1">{children}</main>
     </div>
+  );
+}
+
+export function EmptyState({ titulo, desc }: { titulo: string; desc: string }) {
+  return (
+    <div className="card p-6 text-center">
+      <p className="font-bold text-white">{titulo}</p>
+      <p className="mx-auto mt-1 max-w-md text-sm text-cyan-100/70">{desc}</p>
+    </div>
+  );
+}
+
+// Cartão de oportunidade real (dado do usuário, com fonte verificável).
+export function ProspectCard({ prospect, children }: { prospect: Prospect; children?: React.ReactNode }) {
+  const p = prospect;
+  return (
+    <article className="card p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="font-bold text-white">{p.name}</h2>
+          <p className="text-xs text-cyan-100/60">
+            {[p.segment, p.city].filter(Boolean).join(" · ") || "Fonte pública"}
+            {" · "}{STATUS_LABEL[p.status]}
+            {p.value_cents > 0 ? ` · ${brl(p.value_cents)}` : ""}
+          </p>
+        </div>
+        <ScoreBar score={p.score} />
+      </div>
+      {p.signals && <p className="mt-2 text-sm text-cyan-100/80">{p.signals}</p>}
+      <dl className="mt-3 space-y-1 text-sm">
+        <div>
+          <dt className="inline font-semibold text-cyan-200">Canal: </dt>
+          <dd className="inline text-cyan-100/85">{CHANNEL_LABEL[p.channel ?? "outro"] ?? p.channel}</dd>
+        </div>
+        {p.contact && (
+          <div>
+            <dt className="inline font-semibold text-cyan-200">Contato público: </dt>
+            <dd className="inline break-all text-cyan-100/85">
+              {p.contact.startsWith("http") ? (
+                <a href={p.contact} target="_blank" rel="noreferrer" className="text-cyan-300 underline">{p.contact}</a>
+              ) : p.contact}
+            </dd>
+          </div>
+        )}
+        {p.source_url && (
+          <div>
+            <dt className="inline font-semibold text-cyan-200">Fonte: </dt>
+            <dd className="inline break-all text-cyan-100/85">
+              <a href={p.source_url} target="_blank" rel="noreferrer" className="text-cyan-300 underline">
+                {p.source_label ?? p.source_url}
+              </a>
+            </dd>
+          </div>
+        )}
+      </dl>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <StatusSelect prospect={p} />
+        <Link href={`/mensagens?prospect=${p.id}`} className="text-xs font-semibold text-cyan-300 hover:text-cyan-200">
+          Mensagem
+        </Link>
+        <Link href={`/crm?prospect=${p.id}`} className="text-xs font-semibold text-cyan-300 hover:text-cyan-200">
+          Conversas
+        </Link>
+        <DeleteProspectButton prospect={p} />
+      </div>
+      {children}
+    </article>
   );
 }
