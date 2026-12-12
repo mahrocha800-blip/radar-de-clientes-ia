@@ -1,0 +1,11 @@
+{
+  "name": "RADAR DE CLIENTES IA",
+  "short_name": "Radar IA",
+  "description": "Central de inteligência comercial para encontrar compradores potenciais.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [{ "src": "/favicon.ico", "sizes": "any", "type": "image/x-icon" }]
+}
