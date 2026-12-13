@@ -1,5 +1,6 @@
 // Pesquisa real em fontes públicas (server-side, gratuita, sem chave).
-// Fonte primária: DuckDuckGo Lite (HTML). Extração estruturada a partir
+// Motores gratuitos em cadeia (Brave, Bing, DuckDuckGo Lite — alguns
+// bloqueiam IP de datacenter). Extração estruturada a partir
 // dos resultados: nome, canal, contato e fonte vêm do próprio resultado;
 // telefone e avaliação só são aceitos se constarem no texto da fonte.
 // Se GEMINI_API_KEY ou GROQ_API_KEY estiverem configuradas no servidor
@@ -33,16 +34,48 @@ function stripTags(s: string): string {
   return decodeEntities(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 }
 
-export async function webSearch(query: string): Promise<RawResult[]> {
-  const url = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}&kl=br-pt`;
+async function fetchHtml(url: string): Promise<string> {
   const res = await fetch(url, {
     headers: { "User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9" },
     signal: AbortSignal.timeout(20000),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`Busca indisponível (HTTP ${res.status})`);
-  const html = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
+}
 
+function parseBrave(html: string): RawResult[] {
+  const results: RawResult[] = [];
+  const re = /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>[\s\S]*?<div class="title search-snippet-title[^"]*" title="([^"]*)">[\s\S]*?<\/a>[\s\S]*?<div class="generic-snippet[^"]*">[\s\S]*?<div class="content[^"]*">([\s\S]*?)<\/div>/g;
+  for (const m of html.matchAll(re)) {
+    const url = decodeEntities(m[1]);
+    if (url.includes("search.brave.com")) continue;
+    results.push({ title: stripTags(decodeEntities(m[2])), url, snippet: stripTags(m[3]) });
+  }
+  return results;
+}
+
+function parseBing(html: string): RawResult[] {
+  const results: RawResult[] = [];
+  for (const block of html.match(/<li class="b_algo"[\s\S]*?<\/li>/g) ?? []) {
+    const m = block.match(/<h2[^>]*><a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+    if (!m) continue;
+    let href = decodeEntities(m[1]);
+    const u = href.match(/[?&]u=a1([^&]+)/);
+    if (u) {
+      try {
+        const raw = u[1].replace(/-/g, "+").replace(/_/g, "/");
+        href = Buffer.from(raw + "=".repeat((4 - (raw.length % 4)) % 4), "base64").toString("utf8");
+      } catch { /* mantém o href original */ }
+    }
+    const sn = block.match(/<p class="b_lineclamp[^"]*"[^>]*>([\s\S]*?)<\/p>/)
+      ?? block.match(/<div class="b_caption"><p[^>]*>([\s\S]*?)<\/p>/);
+    results.push({ title: stripTags(m[2]), url: href, snippet: sn ? stripTags(sn[1]) : "" });
+  }
+  return results;
+}
+
+function parseDdgLite(html: string): RawResult[] {
   const links = [...html.matchAll(/<a[^>]+href="([^"]+)"[^>]*class='result-link'[^>]*>([\s\S]*?)<\/a>/g)];
   const snippets = [...html.matchAll(/class='result-snippet'[^>]*>([\s\S]*?)<\/td>/g)];
   const results: RawResult[] = [];
@@ -56,6 +89,39 @@ export async function webSearch(query: string): Promise<RawResult[]> {
     if (title && href.startsWith("http")) results.push({ title, url: href, snippet });
   });
   return results;
+}
+
+// Cadeia de motores gratuitos: alguns bloqueiam IPs de datacenter
+// (ex.: DuckDuckGo na Vercel), então tentamos Brave -> Bing -> DDG Lite
+// e usamos o primeiro que retornar resultados de verdade.
+export async function webSearch(query: string): Promise<RawResult[]> {
+  const engines: { url: string; parse: (h: string) => RawResult[] }[] = [
+    {
+      url: `https://search.brave.com/search?q=${encodeURIComponent(query)}&country=br&source=web`,
+      parse: parseBrave,
+    },
+    {
+      url: `https://www.bing.com/search?q=${encodeURIComponent(query)}&cc=BR&setlang=pt-BR`,
+      parse: parseBing,
+    },
+    {
+      url: `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}&kl=br-pt`,
+      parse: parseDdgLite,
+    },
+  ];
+  let lastError: unknown = null;
+  for (const engine of engines) {
+    try {
+      const results = engine.parse(await fetchHtml(engine.url))
+        .filter((r) => r.title.length >= 3 && r.url.startsWith("http"));
+      if (results.length >= 3) return results;
+      if (results.length) return results;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (lastError) throw lastError instanceof Error ? lastError : new Error("Busca indisponível");
+  return [];
 }
 
 // ---------- conferência contra a fonte ----------
