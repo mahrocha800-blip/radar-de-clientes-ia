@@ -109,19 +109,27 @@ export async function webSearch(query: string): Promise<RawResult[]> {
       parse: parseDdgLite,
     },
   ];
+  // Junta os motores que responderem (cada um enxerga fontes diferentes)
+  // e deduplica por URL. Motor bloqueado é ignorado sem derrubar a busca.
+  const settled = await Promise.allSettled(
+    engines.map(async (engine) =>
+      engine.parse(await fetchHtml(engine.url))
+        .filter((r) => r.title.length >= 3 && r.url.startsWith("http"))
+    )
+  );
+  const merged: RawResult[] = [];
+  const seen = new Set<string>();
   let lastError: unknown = null;
-  for (const engine of engines) {
-    try {
-      const results = engine.parse(await fetchHtml(engine.url))
-        .filter((r) => r.title.length >= 3 && r.url.startsWith("http"));
-      if (results.length >= 3) return results;
-      if (results.length) return results;
-    } catch (err) {
-      lastError = err;
+  for (const r of settled) {
+    if (r.status === "rejected") { lastError = r.reason; continue; }
+    for (const item of r.value) {
+      if (!seen.has(item.url)) { seen.add(item.url); merged.push(item); }
     }
   }
-  if (lastError) throw lastError instanceof Error ? lastError : new Error("Busca indisponível");
-  return [];
+  if (!merged.length && lastError) {
+    throw lastError instanceof Error ? lastError : new Error("Busca indisponível");
+  }
+  return merged;
 }
 
 // ---------- conferência contra a fonte ----------
