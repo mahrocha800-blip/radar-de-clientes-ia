@@ -328,6 +328,8 @@ Regras: use apenas empresas presentes nos resultados; source_url deve ser exatam
   }
 }
 
+import { osmSearch } from "@/lib/osm";
+
 export async function runResearch(
   query: string, businessContext: string
 ): Promise<{ prospects: FoundProspect[]; usedAi: boolean; rawCount: number }> {
@@ -344,7 +346,11 @@ export async function runResearch(
       // Uma consulta falhar não derruba a varredura inteira.
     }
   }
-  if (!all.length) throw new Error("A busca pública não retornou resultados agora. Tente de novo em alguns minutos.");
+  // Fonte estruturada (OpenStreetMap) em paralelo à busca web: empresas
+  // reais por categoria/cidade, mesmo quando os motores bloqueiam o servidor.
+  const osm = await osmSearch(query).catch(() => [] as FoundProspect[]);
+
+  if (!all.length && !osm.length) throw new Error("A busca pública não retornou resultados agora. Tente de novo em alguns minutos.");
 
   // Relevância mínima: o resultado precisa citar algum termo da busca
   // (sem acento, singular/plural) no título ou no trecho — corta lixo
@@ -358,10 +364,11 @@ export async function runResearch(
     return terms.some((t) => text.includes(t));
   });
 
-  const ai = await aiExtract(relevant, query, businessContext);
-  const found = ai ?? relevant
+  const ai = relevant.length ? await aiExtract(relevant, query, businessContext) : null;
+  const webFound = ai ?? relevant
     .map((r) => qualify(r, query))
     .filter((p): p is FoundProspect => p !== null);
+  const found = [...osm, ...webFound];
 
   // Dedupe dentro da varredura: nome normalizado e telefone.
   const seenName = new Set<string>();
@@ -376,7 +383,7 @@ export async function runResearch(
     return true;
   }).sort((a, b) => b.score - a.score);
 
-  return { prospects: deduped, usedAi: Boolean(ai), rawCount: all.length };
+  return { prospects: deduped, usedAi: Boolean(ai), rawCount: all.length + osm.length };
 }
 
 export function aiConfigured(): boolean {
