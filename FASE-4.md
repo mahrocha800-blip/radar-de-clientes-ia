@@ -118,3 +118,25 @@ colar: `supabase/APLICAR-CORRECAO-AUDITORIA-NO-SQL-EDITOR.sql`):
 retestar os bloqueios ao vivo. Sem isso, NÃO vender: os furos acima
 continuam abertos no banco (reteste pré-correção em 2026-12-13
 confirmou todos abertos; webhook aprovado/idempotente já funciona).
+
+### Evidência de testes em 2026-12-13 (continuação da correção)
+
+- Código da correção (pesquisa/admin/textos) já publicado: página
+  inicial ao vivo exibe o aviso honesto de IA; build local aprovado.
+- Webhook assinado completo (payloads simulados, sem compra real):
+  `order_approved` antes do cadastro → `premium_guardado_para_cadastro`;
+  repetido → `duplicate: true`; cadastro com o mesmo e-mail +
+  `radar_claim_entitlement` → `plano_ativado`, perfil `premium`;
+  `subscription_canceled` → `beneficios_suspensos`, perfil volta a
+  `gratuito` e oportunidades do usuário preservadas; outro produto →
+  `ignorado_outro_produto`, plano intacto.
+- Migration 004 ainda NÃO aplicada nesta data (reteste confirmou
+  autoativação Premium ainda retornando 200). Aplicar
+  `APLICAR-CORRECAO-AUDITORIA-NO-SQL-EDITOR.sql` e retestar:
+  autoativação falha, conta nasce premium falha, 21º prospect falha,
+  apagar `radar_searches` falha, conversa em prospect alheio falha,
+  evento sem nome de produto não ativa.
+- Registros de teste que ficam (sem policy de delete): eventos em
+  `radar_payment_events` e entitlements cancelados dos e-mails
+  `mahrocha800+radar-webhook-*@gmail.com`; contas Auth de teste
+  `radar-correcao-*`/`radar-webhook-*` (dados próprios apagados).
