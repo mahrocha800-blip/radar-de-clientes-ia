@@ -16,7 +16,8 @@ tabelas `radar_*` com RLS por dono. Confirm email desligado (decisão da Mah).
    usam só dados reais — a demonstração da Fase 2 foi removida das telas
    e das métricas.
 2. **Pesquisa real**: `POST /api/radar` busca em fontes públicas
-   (DuckDuckGo Lite, gratuito, server-side, 3 consultas por varredura),
+   (motores gratuitos Brave/Bing/DuckDuckGo Lite em cadeia + OpenStreetMap
+   por categoria/cidade, server-side, 3 consultas por varredura),
    extrai empresas com nome/canal/contato/fonte verificável, qualifica
    0–100 com motivo, só aceita telefone/avaliação que constem no texto
    da fonte, deduplica por nome e telefone (na varredura e contra o já
@@ -71,10 +72,16 @@ Conta de teste `mahrocha800+radar-teste@gmail.com` (subendereço do
 e-mail da Mah; dados de teste apagados depois):
 - cadastro com sessão imediata (confirm email desligado) ✓
 - perfil, negócio e produto salvos via RLS ✓
-- varredura real "pizzarias em Macaúbas-BA": 19 oportunidades reais
-  salvas com fonte (ex.: Sabores Pizzaria e Esfiharia 70/100 com
-  telefone público; @pizzariamacaubas 68/100), uso 1/3 varreduras e
-  19/20 oportunidades ✓
+- varredura real "pizzarias em Macaúbas-BA" local: 19 oportunidades
+  reais salvas com fonte (ex.: Sabores Pizzaria e Esfiharia 70/100 com
+  telefone público; @pizzariamacaubas 68/100) ✓
+- varredura real **no site publicado**: 10 empresas reais de Macaúbas
+  salvas via OpenStreetMap (Sambambar, Camell's Pizzaria, Bigos Lanches
+  etc., 64/100, fonte openstreetmap.org), uso 1/3 varreduras ✓
+- observação honesta: os motores de busca gratuitos às vezes limitam o
+  IP compartilhado da Vercel após muitas consultas seguidas; a fonte
+  OpenStreetMap (espelhos em cadeia) mantém a varredura funcionando, e
+  o rendimento por varredura pode variar conforme as fontes respondem
 - anônimo não enxerga prospects (RLS retorna []) ✓
 - `radar_is_admin` = false para usuário comum ✓
 - interesse em plano pago bloqueado pelo RLS até a migration 002 ✓
