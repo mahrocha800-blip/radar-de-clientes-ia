@@ -118,6 +118,8 @@ export function RadarSearchForm({ usageText }: { usageText: string }) {
       setMsg(
         `Varredura concluída: ${data.saved} oportunidade(s) nova(s) salva(s)` +
         (data.duplicatesSkipped ? `, ${data.duplicatesSkipped} repetida(s) ignorada(s)` : "") +
+        (data.relatedCount ? `. Atenção: ${data.relatedCount} é/são de categoria próxima da pedida (rotulada na oportunidade)` : "") +
+        (data.noContactCount ? `; ${data.noContactCount} sem contato público na fonte` : "") +
         `. Uso: ${data.usage.searchesThisMonth}/${data.usage.searchLimit} varreduras no mês.`
       );
       router.refresh();

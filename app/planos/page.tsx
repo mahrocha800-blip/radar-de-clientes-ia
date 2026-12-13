@@ -8,7 +8,7 @@ import { brl, effectiveLimits } from "@/lib/types";
 const EXTRAS: Record<string, string[]> = {
   gratuito: ["1 negócio cadastrado", "Qualificação 0–100 com fonte", "Mensagens com aprovação", "CRM completo"],
   pro: ["Tudo do Gratuito", "Mais varreduras e oportunidades", "Relatórios de prospecção"],
-  premium: ["Tudo do Pro", "Volume alto de varreduras", "Prioridade no suporte"],
+  premium: ["Tudo do Pro", "Volume alto de varreduras", "Suporte prioritário no WhatsApp em horário comercial"],
 };
 
 export default async function PlanosPage() {
@@ -84,6 +84,19 @@ export default async function PlanosPage() {
         O pagamento do Premium é feito na Kiwify (fora do app) e o plano é liberado
         automaticamente quando o pagamento é aprovado. Se você pagar antes de criar a
         conta, cadastre-se depois com o mesmo e-mail que o plano é ativado ao entrar.
+      </p>
+      <p className="mt-2 text-xs text-cyan-100/55">
+        Suporte Premium: atendimento prioritário pelo{" "}
+        <a
+          href="https://wa.me/5577998983372?text=Sou%20assinante%20Premium%20do%20RADAR%20DE%20CLIENTES%20IA%20e%20preciso%20de%20suporte"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-cyan-300 underline"
+        >
+          WhatsApp comercial da Mah
+        </a>{" "}
+        de segunda a sexta, em horário comercial. Nos demais planos, o suporte é
+        pelo mesmo canal, sem prioridade de fila.
       </p>
     </>
   );

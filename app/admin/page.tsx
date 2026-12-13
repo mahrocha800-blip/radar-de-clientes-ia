@@ -36,7 +36,12 @@ export default async function AdminPage() {
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
-  const receitaMesCents = paymentEvents
+  // Receita/cancelamentos só do produto Radar: eventos de outros
+  // produtos da Mah (ou sem nome de produto) não entram na conta.
+  const eventosRadar = paymentEvents.filter((e) =>
+    (e.product_name ?? "").toLowerCase().includes("radar de clientes")
+  );
+  const receitaMesCents = eventosRadar
     .filter((e) => new Date(e.created_at) >= monthStart)
     .reduce((sum, e) => {
       if (["order_approved", "subscription_renewed"].includes(e.event_type))
@@ -45,7 +50,7 @@ export default async function AdminPage() {
         return sum - (e.amount_cents ?? 0);
       return sum;
     }, 0);
-  const cancelamentos = paymentEvents.filter((e) =>
+  const cancelamentos = eventosRadar.filter((e) =>
     ["subscription_canceled", "order_refunded", "chargeback"].includes(e.event_type)
   ).length;
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]));

@@ -24,6 +24,13 @@ export default function Home() {
         <p className="mt-4 text-xs text-cyan-100/50">
           Para profissionais, MEIs, pequenas empresas e empresas maiores. Sem spam, sem disparo automático.
         </p>
+        <p className="mx-auto mt-2 max-w-2xl text-xs text-cyan-100/45">
+          Hoje a pesquisa roda em fontes públicas com extração e qualificação
+          estruturadas, sempre conferidas na fonte. A IA generativa
+          (Gemini/Groq) já está integrada no código e entra automaticamente
+          quando a chave do servidor for configurada — sem promessa de IA
+          ativa onde ela ainda não roda.
+        </p>
       </section>
 
       <section className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

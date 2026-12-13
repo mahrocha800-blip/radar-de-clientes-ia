@@ -122,7 +122,11 @@ export async function POST(request: NextRequest) {
       user_id: user.id,
       business_id: business?.id ?? null,
       query,
-      summary: `${fresh.length} oportunidades novas de ${research.rawCount} resultados públicos${research.usedAi ? " (extração com IA conferida na fonte)" : ""}.`,
+      summary:
+        `${fresh.length} oportunidades novas de ${research.rawCount} resultados públicos` +
+        `${research.usedAi ? " (extração com IA conferida na fonte)" : " (extração estruturada conferida na fonte)"}` +
+        `${fresh.some((p) => (p.segment ?? "").includes("próxima")) ? `; ${fresh.filter((p) => (p.segment ?? "").includes("próxima")).length} de categoria próxima da pedida (rotuladas)` : ""}` +
+        `${fresh.some((p) => !p.contact) ? `; ${fresh.filter((p) => !p.contact).length} sem contato público na fonte` : ""}.`,
     })
     .select("*").single();
   if (searchError) {
@@ -162,6 +166,8 @@ export async function POST(request: NextRequest) {
     found: research.prospects.length,
     saved: saved.length,
     duplicatesSkipped: research.prospects.length - fresh.length,
+    relatedCount: fresh.filter((p) => (p.segment ?? "").includes("próxima")).length,
+    noContactCount: fresh.filter((p) => !p.contact).length,
     usedAi: research.usedAi,
     usage: {
       searchesThisMonth: (searchesMonth ?? 0) + 1,

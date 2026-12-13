@@ -210,27 +210,45 @@ export function qualify(r: RawResult, query: string): FoundProspect | null {
   const isAggregator = AGGREGATORS.some((a) => domain.includes(a));
   const lower = text.toLowerCase();
 
-  let score = 35;
+  let score = 32;
   const reasons: string[] = [];
-  if (channel === "instagram") { score += 18; reasons.push("perfil comercial público no Instagram"); }
-  if (phone) { score += 20; reasons.push("telefone comercial divulgado na fonte"); }
-  if (rating) { score += 8; reasons.push(`avaliação ${rating}/5 na fonte`); }
+  if (channel === "instagram") { score += 16; reasons.push("perfil comercial público no Instagram"); }
+  if (phone) {
+    score += 18; reasons.push("telefone comercial divulgado na fonte");
+    if (/(?:^|\D)9\d{4}/.test(phone.replace(/\D/g, "").slice(-9))) {
+      score += 4; reasons.push("número de celular (provável WhatsApp)");
+    }
+  }
+  if (rating) {
+    const value = Number(rating.replace(",", "."));
+    score += Math.max(2, Math.round((value - 3) * 6));
+    reasons.push(`avaliação ${rating}/5 na fonte`);
+  }
   if (/sem site|não tem site|apenas (no )?instagram|só (no )?instagram/.test(lower)) {
     score += 12; reasons.push("sinal de ausência de site próprio");
   }
   if (/whatsapp|pedidos|encomendas|delivery|entrega/.test(lower)) {
-    score += 8; reasons.push("vende/atende online");
+    score += 7; reasons.push("vende/atende online");
   }
-  if (isAggregator) { score -= 18; reasons.push("aparece em diretório/lista, conferir o negócio direto"); }
-  // Relevância com a busca: palavras do termo presentes no resultado.
+  if (isAggregator) { score -= 16; reasons.push("aparece em diretório/lista, conferir o negócio direto"); }
+  else if (channel === "outro") { score += 5; reasons.push("página própria pública"); }
+  // Relevância graduada com a busca + categoria pedida no título.
   const words = normalizeName(query).split(" ").filter((w) => w.length > 3);
-  const hits = words.filter((w) => normalizeName(text).includes(w)).length;
-  if (words.length && hits / words.length >= 0.5) score += 7;
+  const textNorm = normalizeName(text);
+  const hits = words.filter((w) => textNorm.includes(w.replace(/s$/, ""))).length;
+  if (words.length) score += Math.round((hits / words.length) * 12);
+  const categoryWord = words[0]?.replace(/s$/, "");
+  if (categoryWord && normalizeName(name).includes(categoryWord.slice(0, 5))) {
+    score += 8; reasons.push("categoria pedida no nome do negócio");
+  }
   score = Math.max(5, Math.min(97, score));
 
   const contact =
     phone ??
     (channel === "instagram" || channel === "whatsapp" ? r.url : null);
+  if (!contact) {
+    reasons.push("sem telefone/canal público na fonte — contato não divulgado, confira a fonte antes de abordar");
+  }
 
   return {
     name,
@@ -332,7 +350,7 @@ import { osmSearch } from "@/lib/osm";
 
 export async function runResearch(
   query: string, businessContext: string
-): Promise<{ prospects: FoundProspect[]; usedAi: boolean; rawCount: number }> {
+): Promise<{ prospects: FoundProspect[]; usedAi: boolean; rawCount: number; relatedCount: number; noContactCount: number }> {
   const queries = [query, `${query} contato whatsapp`, `${query} instagram`];
   // OSM em paralelo com a busca web (não soma o tempo das duas).
   const osmPromise = osmSearch(query).catch(() => [] as FoundProspect[]);
@@ -368,7 +386,23 @@ export async function runResearch(
   const webFound = ai ?? relevant
     .map((r) => qualify(r, query))
     .filter((p): p is FoundProspect => p !== null);
-  const found = [...osm, ...webFound];
+  const found = [...osm, ...webFound].map((p) =>
+    p.contact || p.signals.includes("sem telefone/canal")
+      ? p
+      : {
+          ...p,
+          signals: `${p.signals}; sem telefone/canal público na fonte — contato não divulgado, confira a fonte antes de abordar`,
+        }
+  );
+
+  // Prioridade: contato público conferido primeiro, categoria exata
+  // antes da próxima, depois score. Ordenar antes do dedupe faz a
+  // versão com contato vencer a duplicata sem contato.
+  const priority = (a: FoundProspect, b: FoundProspect) =>
+    Number(Boolean(b.contact)) - Number(Boolean(a.contact)) ||
+    Number(!(b.segment ?? "").includes("próxima")) - Number(!(a.segment ?? "").includes("próxima")) ||
+    b.score - a.score;
+  found.sort(priority);
 
   // Dedupe dentro da varredura: nome normalizado e telefone.
   const seenName = new Set<string>();
@@ -381,9 +415,15 @@ export async function runResearch(
     seenName.add(n);
     if (phone.length >= 10) seenPhone.add(phone);
     return true;
-  }).sort((a, b) => b.score - a.score);
+  }).sort(priority);
 
-  return { prospects: deduped, usedAi: Boolean(ai), rawCount: all.length + osm.length };
+  return {
+    prospects: deduped,
+    usedAi: Boolean(ai),
+    rawCount: all.length + osm.length,
+    relatedCount: deduped.filter((p) => (p.segment ?? "").includes("próxima")).length,
+    noContactCount: deduped.filter((p) => !p.contact).length,
+  };
 }
 
 export function aiConfigured(): boolean {

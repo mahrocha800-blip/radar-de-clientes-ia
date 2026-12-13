@@ -54,21 +54,67 @@ assinatura R$ 149/mês, checkout https://pay.kiwify.com.br/aHzAU02
   assinatura errada e ausência de assinatura → 401.
 - **Nenhuma compra de teste com cartão real foi feita** (ordem da Mah).
 
-## Pendente para valer de verdade (2 passos)
+## Estado em 2026-12-12 (noite)
 
-1. **Aplicar a migration** `supabase/APLICAR-FASE4-NO-SQL-EDITOR.sql`
-   no SQL Editor do Supabase (inclui a Fase 3, que ainda não tinha sido
-   aplicada: limite gratuito 3 no banco, interesse/ativação de plano e
-   Mah como admin). Idempotente, só tabelas/funções `radar_*`.
-2. **Cadastrar o webhook na Kiwify** (Apps > Webhooks > Criar webhook):
-   - URL: `https://radar-de-clientes-ia.vercel.app/api/webhooks/kiwify`
-   - Produto: Radar de Clientes — Prospecção de Compradores
-   - Gatilhos: compra aprovada, compra reembolsada, chargeback,
-     subscription_renewed, subscription_late, subscription_canceled
-   - Token: o mesmo valor de `KIWIFY_WEBHOOK_TOKEN` na Vercel
-     (documentado fora do repositório).
-   - Depois, usar **Testar Webhook** no painel (dados fictícios) para
-     confirmar o recebimento — sem compra real.
+1. **Migration aplicada** no SQL Editor do Supabase em 2026-12-12
+   (inclui a Fase 3: limite gratuito 3 no banco, interesse/ativação de
+   plano e Mah como admin).
+2. **Webhook cadastrado na Kiwify** para o produto Radar de Clientes,
+   URL `https://radar-de-clientes-ia.vercel.app/api/webhooks/kiwify`.
+   A Kiwify gera o token automaticamente (campo somente leitura), então
+   a variável `KIWIFY_WEBHOOK_TOKEN` na Vercel (sensitive, production/
+   preview/development) foi atualizada para o token da plataforma e o
+   site foi redeployado em produção.
+3. **Teste simulado sem compra real** após o redeploy: site 200;
+   webhook sem assinatura e com assinatura inválida → 401
+   `assinatura_invalida`; assinatura HMAC-SHA1 válida com o novo token
+   passou da validação da rota, mas a RPC retornou 500
+   `falha_ao_aplicar` — log de produção: `function digest(text,
+   unknown) does not exist` (pgcrypto fica no schema `extensions` e a
+   função tinha `search_path = public`). Nenhum evento de teste foi
+   gravado.
+4. **Pendente — aplicar** `supabase/CORRECAO-TOKEN-KIWIFY.sql` no SQL
+   Editor: sincroniza o hash SHA-256 do novo token em
+   `radar_webhook_config` e corrige o `search_path` da função para
+   `public, extensions`. As migrations no repositório já foram
+   atualizadas com o novo hash e o novo `search_path`.
+5. Depois da correção, repetir o teste simulado e usar **Testar
+   Webhook** no painel da Kiwify (dados fictícios) — sem compra real
+   com cartão (ordem da Mah).
 
-Enquanto esses dois passos não forem feitos, pagamento aprovado ainda
+Enquanto a correção SQL não for aplicada, pagamento aprovado ainda
 não libera o plano automaticamente; o restante do app segue funcionando.
+
+## Correção crítica pós-auditoria completa (2026-12-12/13)
+
+Auditoria ao vivo confirmou furos diretos no banco: usuário gratuito
+se colocava no Premium alterando `radar_profiles.plan` pela API (e
+conta nova nascia premium), inseria 21 oportunidades no gratuito,
+apagava `radar_searches` para zerar a contagem do mês e inseria
+conversa em prospect de outro usuário. Correção pronta em
+`supabase/migrations/004_radar_correcao_auditoria.sql` (cópia para
+colar: `supabase/APLICAR-CORRECAO-AUDITORIA-NO-SQL-EDITOR.sql`):
+
+- guard de plano no banco: dono não define/altera `plan`; plano pago
+  só com assinatura ativa ou entitlement ativo (webhook/claim/admin
+  continuam ativando/suspendendo); quem estava premium sem assinatura
+  (contas de teste da auditoria) volta ao gratuito, admin de fora;
+- teto de oportunidades por plano e teto de varreduras/mês em
+  triggers; `radar_searches` sem update/delete para o dono e
+  `created_at` sempre agora;
+- conversa só em prospect do próprio usuário (policy + trigger);
+- evento sem nome de produto não ativa mais plano (só produto Radar);
+  receita/cancelamentos do admin contam só o produto Radar;
+- pesquisa: categoria pedida primeiro (exata antes da próxima,
+  rotulada), contato público conferido priorizado, score
+  diferenciado com motivo específico e aviso explícito quando a
+  fonte não tem contato;
+- promessa de IA honesta na página inicial (IA generativa entra com
+  a chave do servidor; hoje extração estruturada conferida na fonte)
+  e suporte Premium definido: WhatsApp comercial da Mah, seg–sex em
+  horário comercial, com prioridade.
+
+**Pendente para fechar:** aplicar a migration 004 no SQL Editor e
+retestar os bloqueios ao vivo. Sem isso, NÃO vender: os furos acima
+continuam abertos no banco (reteste pré-correção em 2026-12-13
+confirmou todos abertos; webhook aprovado/idempotente já funciona).

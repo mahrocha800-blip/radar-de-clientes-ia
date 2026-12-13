@@ -9,7 +9,8 @@ const UA = "RadarDeClientesIA/1.0 (prospeccao com fontes publicas)";
 
 // Palavra da busca -> filtro OSM (chave=valor ou chave~regex).
 const CATEGORIES: { words: string[]; filter: string; label: string }[] = [
-  { words: ["pizzaria", "restaurante", "lanchonete", "hamburgueria", "comida", "almoco", "jantar"], filter: '"amenity"~"restaurant|fast_food|cafe"', label: "Alimentação" },
+  { words: ["pizzaria", "pizza"], filter: '"amenity"~"restaurant|fast_food"', label: "Pizzaria" },
+  { words: ["restaurante", "lanchonete", "hamburgueria", "comida", "almoco", "jantar"], filter: '"amenity"~"restaurant|fast_food|cafe"', label: "Alimentação" },
   { words: ["bar", "boteco", "cervejaria"], filter: '"amenity"~"bar|pub|biergarten"', label: "Bar" },
   { words: ["barbearia", "cabeleireiro", "salao", "beleza", "estetica", "manicure"], filter: '"shop"~"hairdresser|beauty"', label: "Beleza" },
   { words: ["confeitaria", "padaria", "bolo", "doceria"], filter: '"shop"~"bakery|confectionery|pastry"', label: "Confeitaria/Padaria" },
@@ -40,7 +41,11 @@ export function parseCity(query: string): string | null {
 
 function categoryFor(query: string) {
   const q = normalize(query);
-  return CATEGORIES.find((c) => c.words.some((w) => q.includes(normalize(w))));
+  for (const c of CATEGORIES) {
+    const word = c.words.find((w) => q.includes(normalize(w)));
+    if (word) return { category: c, word: normalize(word) };
+  }
+  return null;
 }
 
 type OsmElement = {
@@ -51,8 +56,9 @@ type OsmElement = {
 
 export async function osmSearch(query: string): Promise<FoundProspect[]> {
   const city = parseCity(query);
-  const category = categoryFor(query);
-  if (!city || !category) return [];
+  const found = categoryFor(query);
+  if (!city || !found) return [];
+  const { category, word } = found;
 
   // 1) Caixa da cidade no Nominatim.
   const nomRes = await fetch(
@@ -103,25 +109,52 @@ export async function osmSearch(query: string): Promise<FoundProspect[]> {
     const website = t.website || t["contact:website"] || null;
     const instagram = t["contact:instagram"] || null;
     const street = [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(", ");
+    const contact = whatsapp || phone || instagram || website || null;
 
-    let score = 52;
-    const reasons: string[] = [`empresa real cadastrada no OpenStreetMap em ${city}`];
-    if (phone || whatsapp) { score += 20; reasons.push("telefone comercial no cadastro público"); }
-    if (instagram) { score += 12; reasons.push("Instagram comercial divulgado"); }
-    if (!website) { score += 12; reasons.push("sem site cadastrado no mapa"); }
+    // Categoria pedida primeiro: exata quando nome/cozinha/tipo do
+    // cadastro confirma o segmento; senão é categoria próxima, rotulada
+    // como tal e pontuada abaixo — sem misturar segmentos em silêncio.
+    const stem = word.replace(/s$/, "").slice(0, 5);
+    const tagText = normalize(
+      [name, t.cuisine ?? "", t.amenity ?? "", t.shop ?? "", t.leisure ?? "", t.tourism ?? "", t.office ?? ""].join(" ")
+    );
+    const exact = tagText.includes(stem) ||
+      (category.label === "Pizzaria" && /pizza/.test(tagText));
+
+    let score = exact ? 58 : 44;
+    const reasons: string[] = [
+      exact
+        ? `categoria pedida (${category.label}) confirmada no cadastro público em ${city}`
+        : `categoria próxima (${category.label}) em ${city} — não é exatamente o segmento pedido, confira antes de abordar`,
+    ];
+    if (phone || whatsapp) { score += 18; reasons.push("telefone comercial no cadastro público"); }
+    if (whatsapp) { score += 6; reasons.push("WhatsApp divulgado no cadastro"); }
+    if (instagram) { score += 10; reasons.push("Instagram comercial divulgado"); }
+    if (!website) { score += 10; reasons.push("sem site cadastrado no mapa"); }
+    else { score -= 4; reasons.push("já tem site cadastrado"); }
     if (street) { score += 4; reasons.push(`endereço público: ${street}`); }
+    if (t.opening_hours) { score += 3; reasons.push("horário de funcionamento divulgado"); }
+    if (t["addr:city"] && normalize(t["addr:city"]).includes(normalize(city))) score += 3;
+    if (!contact) {
+      reasons.push("sem telefone/canal público na fonte — contato não divulgado, confira a fonte antes de abordar");
+    }
 
     prospects.push({
       name,
-      segment: category.label,
+      segment: exact ? category.label : `${category.label} (categoria próxima)`,
       city,
       channel: whatsapp || phone ? "whatsapp" : instagram ? "instagram" : "presencial",
-      contact: whatsapp || phone || instagram || website,
+      contact,
       source_label: "Fonte pública: OpenStreetMap",
       source_url: `https://www.openstreetmap.org/${el.type}/${el.id}`,
-      score: Math.min(95, score),
+      score: Math.max(25, Math.min(96, score)),
       signals: reasons.join("; "),
     });
   }
-  return prospects;
+  // Com contato conferido primeiro, categoria exata antes da próxima.
+  return prospects.sort((a, b) =>
+    Number(Boolean(b.contact)) - Number(Boolean(a.contact)) ||
+    Number(!(b.segment ?? "").includes("próxima")) - Number(!(a.segment ?? "").includes("próxima")) ||
+    b.score - a.score
+  );
 }
