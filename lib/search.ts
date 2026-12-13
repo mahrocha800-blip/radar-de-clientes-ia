@@ -334,7 +334,8 @@ export async function runResearch(
   const queries = [query, `${query} contato whatsapp`, `${query} instagram`];
   const all: RawResult[] = [];
   const seenUrl = new Set<string>();
-  for (const q of queries) {
+  for (const [i, q] of queries.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 900));
     try {
       for (const r of await webSearch(q)) {
         if (!seenUrl.has(r.url)) { seenUrl.add(r.url); all.push(r); }
