@@ -48,11 +48,22 @@ async function fetchHtml(url: string): Promise<string> {
 
 function parseBrave(html: string): RawResult[] {
   const results: RawResult[] = [];
-  const re = /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>[\s\S]*?<div class="title search-snippet-title[^"]*" title="([^"]*)">[\s\S]*?<\/a>[\s\S]*?<div class="generic-snippet[^"]*">[\s\S]*?<div class="content[^"]*">([\s\S]*?)<\/div>/g;
-  for (const m of html.matchAll(re)) {
-    const url = decodeEntities(m[1]);
-    if (url.includes("search.brave.com")) continue;
-    results.push({ title: stripTags(decodeEntities(m[2])), url, snippet: stripTags(m[3]) });
+  const titleRe = /search-snippet-title[^"]*" title="([^"]*)"/g;
+  let m: RegExpExecArray | null;
+  while ((m = titleRe.exec(html)) !== null) {
+    // Link do resultado: o <a href> mais próximo antes do título.
+    const before = html.slice(Math.max(0, m.index - 4000), m.index);
+    const anchors = [...before.matchAll(/<a[^>]+href="(https?:\/\/[^"]+)"/g)];
+    const url = anchors.length ? decodeEntities(anchors[anchors.length - 1][1]) : "";
+    if (!url || url.includes("search.brave.com")) continue;
+    // Trecho: primeiro generic-snippet depois do título.
+    const after = html.slice(m.index, m.index + 4000);
+    const sn = after.match(/generic-snippet[\s\S]*?<div class="content[^"]*">([\s\S]*?)<\/div>/);
+    results.push({
+      title: stripTags(decodeEntities(m[1])),
+      url,
+      snippet: sn ? stripTags(sn[1]) : "",
+    });
   }
   return results;
 }
