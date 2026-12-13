@@ -57,7 +57,7 @@ export async function osmSearch(query: string): Promise<FoundProspect[]> {
   // 1) Caixa da cidade no Nominatim.
   const nomRes = await fetch(
     `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(`${city}, Brasil`)}&format=json&limit=1`,
-    { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000), cache: "no-store" }
+    { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(10000), cache: "no-store" }
   );
   if (!nomRes.ok) return [];
   const places = (await nomRes.json()) as { boundingbox?: string[]; display_name?: string }[];
@@ -66,12 +66,12 @@ export async function osmSearch(query: string): Promise<FoundProspect[]> {
   const [south, north, west, east] = bbox;
 
   // 2) Empresas da categoria dentro da caixa (Overpass).
-  const ql = `[out:json][timeout:25];(node[${category.filter}](${south},${west},${north},${east});way[${category.filter}](${south},${west},${north},${east}););out center tags 40;`;
+  const ql = `[out:json][timeout:15];(node[${category.filter}](${south},${west},${north},${east});way[${category.filter}](${south},${west},${north},${east}););out center tags 40;`;
   const res = await fetch("https://overpass-api.de/api/interpreter", {
     method: "POST",
     headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" },
     body: `data=${encodeURIComponent(ql)}`,
-    signal: AbortSignal.timeout(40000),
+    signal: AbortSignal.timeout(22000),
     cache: "no-store",
   });
   if (!res.ok) return [];

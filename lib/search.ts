@@ -334,6 +334,8 @@ export async function runResearch(
   query: string, businessContext: string
 ): Promise<{ prospects: FoundProspect[]; usedAi: boolean; rawCount: number }> {
   const queries = [query, `${query} contato whatsapp`, `${query} instagram`];
+  // OSM em paralelo com a busca web (não soma o tempo das duas).
+  const osmPromise = osmSearch(query).catch(() => [] as FoundProspect[]);
   const all: RawResult[] = [];
   const seenUrl = new Set<string>();
   for (const [i, q] of queries.entries()) {
@@ -346,9 +348,7 @@ export async function runResearch(
       // Uma consulta falhar não derruba a varredura inteira.
     }
   }
-  // Fonte estruturada (OpenStreetMap) em paralelo à busca web: empresas
-  // reais por categoria/cidade, mesmo quando os motores bloqueiam o servidor.
-  const osm = await osmSearch(query).catch(() => [] as FoundProspect[]);
+  const osm = await osmPromise;
 
   if (!all.length && !osm.length) throw new Error("A busca pública não retornou resultados agora. Tente de novo em alguns minutos.");
 
