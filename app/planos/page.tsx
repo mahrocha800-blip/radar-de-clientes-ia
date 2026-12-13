@@ -22,7 +22,7 @@ export default async function PlanosPage() {
     <>
       <PageTitle
         titulo="Planos e assinaturas"
-        desc="Preços e limites reais do sistema. A cobrança automática ainda não está ativa: você registra o interesse, paga combinando com a administradora e ela ativa o plano manualmente após confirmar o pagamento."
+        desc="Preços e limites reais do sistema. O Premium é assinado na Kiwify e liberado automaticamente após o pagamento aprovado — use o mesmo e-mail da sua conta aqui no RADAR. O Pro, por enquanto, é registro de interesse com ativação manual."
       />
       {pending && (
         <p className="mb-4 rounded-lg border border-cyan-300/40 bg-cyan-400/10 p-3 text-sm text-cyan-100">
@@ -52,6 +52,22 @@ export default async function PlanosPage() {
               <div className="mt-6">
                 {current ? (
                   <p className="text-center text-sm font-semibold text-cyan-200">Plano atual</p>
+                ) : plan.id === "premium" ? (
+                  <>
+                    <a
+                      href="https://pay.kiwify.com.br/aHzAU02"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-primary w-full"
+                    >
+                      Assinar Premium na Kiwify
+                    </a>
+                    <p className="mt-2 text-center text-xs text-cyan-100/60">
+                      Pague com o mesmo e-mail da sua conta no RADAR
+                      {user?.email ? ` (${user.email})` : ""} para o plano liberar
+                      automaticamente. Cancelou na Kiwify, os benefícios são suspensos.
+                    </p>
+                  </>
                 ) : !user ? (
                   <Link href="/cadastro" className="btn-primary w-full">Começar</Link>
                 ) : plan.id === "gratuito" ? (
@@ -65,8 +81,9 @@ export default async function PlanosPage() {
         })}
       </section>
       <p className="mt-4 text-xs text-cyan-100/55">
-        Nenhum pagamento é cobrado dentro do app nesta etapa. A ativação de plano pago é manual,
-        feita pela administradora depois de confirmar o pagamento combinado fora do app.
+        O pagamento do Premium é feito na Kiwify (fora do app) e o plano é liberado
+        automaticamente quando o pagamento é aprovado. Se você pagar antes de criar a
+        conta, cadastre-se depois com o mesmo e-mail que o plano é ativado ao entrar.
       </p>
     </>
   );

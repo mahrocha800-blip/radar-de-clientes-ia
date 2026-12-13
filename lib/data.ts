@@ -14,9 +14,14 @@ export async function getUser() {
 }
 
 // Garante a linha em radar_profiles do usuário logado (cria no 1º acesso).
+// Antes, reivindica direito comprado na Kiwify com o mesmo e-mail
+// (compra feita antes do cadastro ativa o plano; cancelamento suspende).
+// Se a migration da Fase 4 ainda não foi aplicada, o RPC falha em
+// silêncio e o perfil segue como está.
 export async function ensureProfile(): Promise<Profile | null> {
   const { supabase, user } = await getUser();
   if (!supabase || !user) return null;
+  await supabase.rpc("radar_claim_entitlement");
   const { data: existing } = await supabase
     .from("radar_profiles").select("*").eq("id", user.id).maybeSingle();
   if (existing) return existing as Profile;

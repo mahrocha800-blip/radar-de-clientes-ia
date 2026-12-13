@@ -24,10 +24,30 @@ export default async function AdminPage() {
   }
 
   const plans = await getPlans();
-  const [{ data: profiles }, { data: subs }] = await Promise.all([
+  const [{ data: profiles }, { data: subs }, eventsRes, entitlementsRes] = await Promise.all([
     supabase!.from("radar_profiles").select("*").order("created_at", { ascending: false }).limit(200),
     supabase!.from("radar_subscriptions").select("*").order("created_at", { ascending: false }).limit(200),
+    supabase!.from("radar_payment_events").select("*").order("created_at", { ascending: false }).limit(100),
+    supabase!.from("radar_plan_entitlements").select("*").order("updated_at", { ascending: false }).limit(200),
   ]);
+  const paymentEvents = eventsRes.data ?? [];
+  const entitlements = entitlementsRes.data ?? [];
+  const vendasPendentes = Boolean(eventsRes.error || entitlementsRes.error);
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+  const receitaMesCents = paymentEvents
+    .filter((e) => new Date(e.created_at) >= monthStart)
+    .reduce((sum, e) => {
+      if (["order_approved", "subscription_renewed"].includes(e.event_type))
+        return sum + (e.amount_cents ?? 0);
+      if (["order_refunded", "chargeback"].includes(e.event_type))
+        return sum - (e.amount_cents ?? 0);
+      return sum;
+    }, 0);
+  const cancelamentos = paymentEvents.filter((e) =>
+    ["subscription_canceled", "order_refunded", "chargeback"].includes(e.event_type)
+  ).length;
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]));
   const planName = (id: string) => plans.find((p) => p.id === id)?.name ?? id;
   const pendentes = (subs ?? []).filter((s) => s.status === "pendente");
@@ -37,7 +57,7 @@ export default async function AdminPage() {
     { nome: "Supabase Auth + banco radar_* com RLS", estado: "Conectado" },
     { nome: "Pesquisa real em fontes públicas", estado: "Ativa (busca gratuita server-side)" },
     { nome: "IA (Gemini/Groq) na extração e mensagens", estado: aiConfigured() ? "Chave configurada no servidor" : "Sem chave neste projeto — usando extração estruturada conferida na fonte" },
-    { nome: "Pagamentos automáticos", estado: "Não ativo — ativação manual após pagamento confirmado" },
+    { nome: "Pagamentos Kiwify (Premium R$ 149/mês)", estado: vendasPendentes ? "Código pronto — falta aplicar a migration da Fase 4 e cadastrar o webhook na Kiwify" : "Webhook ativo: aprovado libera, cancelamento suspende" },
   ];
 
   return (
@@ -96,6 +116,48 @@ export default async function AdminPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className="card mt-6 p-5">
+        <h2 className="mb-3 font-bold text-white">Vendas (Kiwify)</h2>
+        {vendasPendentes ? (
+          <p className="text-sm text-cyan-100/70">
+            Tabelas de pagamento ainda não criadas no banco — falta aplicar a migration
+            da Fase 4 no SQL Editor. Nenhuma venda registrada até aqui.
+          </p>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {[
+                { rotulo: "Assinantes pagantes ativos", valor: String(entitlements.filter((e) => e.status === "ativa").length) },
+                { rotulo: "Receita do mês (eventos)", valor: brl(receitaMesCents) },
+                { rotulo: "Cancelamentos/reembolsos", valor: String(cancelamentos) },
+              ].map((c) => (
+                <div key={c.rotulo} className="rounded-xl border border-cyan-400/15 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-cyan-100/60">{c.rotulo}</p>
+                  <p className="mt-1 text-2xl font-extrabold text-white">{c.valor}</p>
+                </div>
+              ))}
+            </div>
+            {paymentEvents.length === 0 ? (
+              <p className="mt-4 text-sm text-cyan-100/70">Nenhum evento de pagamento recebido ainda.</p>
+            ) : (
+              <ul className="mt-4 divide-y divide-cyan-400/10 text-sm">
+                {paymentEvents.slice(0, 20).map((e) => (
+                  <li key={e.id} className="flex flex-wrap justify-between gap-2 py-3">
+                    <span className="font-semibold text-white">
+                      {e.event_type} · {e.customer_email ?? "sem e-mail"}
+                    </span>
+                    <span className="text-cyan-100/75">
+                      {e.amount_cents != null ? `${brl(e.amount_cents)} · ` : ""}
+                      {e.result ?? ""} · {new Date(e.created_at).toLocaleString("pt-BR")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </section>
 
