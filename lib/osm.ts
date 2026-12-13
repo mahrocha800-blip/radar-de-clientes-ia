@@ -9,22 +9,22 @@ const UA = "RadarDeClientesIA/1.0 (prospeccao com fontes publicas)";
 
 // Palavra da busca -> filtro OSM (chave=valor ou chave~regex).
 const CATEGORIES: { words: string[]; filter: string; label: string }[] = [
-  { words: ["pizzaria", "restaurante", "lanchonete", "hamburgueria", "comida", "almoco", "jantar"], filter: 'amenity~"restaurant|fast_food|cafe"', label: "Alimentação" },
-  { words: ["bar", "boteco", "cervejaria"], filter: 'amenity~"bar|pub|biergarten"', label: "Bar" },
-  { words: ["barbearia", "cabeleireiro", "salao", "beleza", "estetica", "manicure"], filter: 'shop~"hairdresser|beauty"', label: "Beleza" },
-  { words: ["confeitaria", "padaria", "bolo", "doceria"], filter: 'shop~"bakery|confectionery|pastry"', label: "Confeitaria/Padaria" },
-  { words: ["academia", "fitness", "musculacao"], filter: 'leisure~"fitness_centre|sports_centre"', label: "Academia" },
-  { words: ["farmacia", "drogaria"], filter: 'amenity="pharmacy"', label: "Farmácia" },
-  { words: ["mercado", "supermercado", "mercearia", "quitanda"], filter: 'shop~"supermarket|convenience|grocery"', label: "Mercado" },
-  { words: ["oficina", "mecanica", "autopecas", "borracharia"], filter: 'shop~"car_repair|car_parts|tyres"', label: "Oficina/Auto" },
-  { words: ["hotel", "pousada", "hospedagem"], filter: 'tourism~"hotel|guest_house|hostel"', label: "Hospedagem" },
-  { words: ["clinica", "dentista", "odontologia", "medico"], filter: 'amenity~"clinic|dentist|doctors"', label: "Saúde" },
-  { words: ["petshop", "pet", "veterinaria"], filter: 'shop~"pet|pet_grooming"', label: "Pet" },
-  { words: ["roupa", "moda", "boutique", "calcado", "loja"], filter: 'shop~"clothes|shoes|fashion|department_store|variety_store"', label: "Varejo/Moda" },
-  { words: ["material de construcao", "construcao", "ferragens"], filter: 'shop~"hardware|doityourself|building_materials"', label: "Construção" },
-  { words: ["escola", "curso", "educacao"], filter: 'amenity~"school|college|language_school"', label: "Educação" },
-  { words: ["imobiliaria", "imovel"], filter: 'office="estate_agent"', label: "Imobiliária" },
-  { words: ["advocacia", "advogado", "escritorio"], filter: 'office~"lawyer|company"', label: "Escritório" },
+  { words: ["pizzaria", "restaurante", "lanchonete", "hamburgueria", "comida", "almoco", "jantar"], filter: '"amenity"~"restaurant|fast_food|cafe"', label: "Alimentação" },
+  { words: ["bar", "boteco", "cervejaria"], filter: '"amenity"~"bar|pub|biergarten"', label: "Bar" },
+  { words: ["barbearia", "cabeleireiro", "salao", "beleza", "estetica", "manicure"], filter: '"shop"~"hairdresser|beauty"', label: "Beleza" },
+  { words: ["confeitaria", "padaria", "bolo", "doceria"], filter: '"shop"~"bakery|confectionery|pastry"', label: "Confeitaria/Padaria" },
+  { words: ["academia", "fitness", "musculacao"], filter: '"leisure"~"fitness_centre|sports_centre"', label: "Academia" },
+  { words: ["farmacia", "drogaria"], filter: '"amenity"="pharmacy"', label: "Farmácia" },
+  { words: ["mercado", "supermercado", "mercearia", "quitanda"], filter: '"shop"~"supermarket|convenience|grocery"', label: "Mercado" },
+  { words: ["oficina", "mecanica", "autopecas", "borracharia"], filter: '"shop"~"car_repair|car_parts|tyres"', label: "Oficina/Auto" },
+  { words: ["hotel", "pousada", "hospedagem"], filter: '"tourism"~"hotel|guest_house|hostel"', label: "Hospedagem" },
+  { words: ["clinica", "dentista", "odontologia", "medico"], filter: '"amenity"~"clinic|dentist|doctors"', label: "Saúde" },
+  { words: ["petshop", "pet", "veterinaria"], filter: '"shop"~"pet|pet_grooming"', label: "Pet" },
+  { words: ["roupa", "moda", "boutique", "calcado", "loja"], filter: '"shop"~"clothes|shoes|fashion|department_store|variety_store"', label: "Varejo/Moda" },
+  { words: ["material de construcao", "construcao", "ferragens"], filter: '"shop"~"hardware|doityourself|building_materials"', label: "Construção" },
+  { words: ["escola", "curso", "educacao"], filter: '"amenity"~"school|college|language_school"', label: "Educação" },
+  { words: ["imobiliaria", "imovel"], filter: '"office"="estate_agent"', label: "Imobiliária" },
+  { words: ["advocacia", "advogado", "escritorio"], filter: '"office"~"lawyer|company"', label: "Escritório" },
 ];
 
 function normalize(s: string): string {
@@ -67,15 +67,31 @@ export async function osmSearch(query: string): Promise<FoundProspect[]> {
 
   // 2) Empresas da categoria dentro da caixa (Overpass).
   const ql = `[out:json][timeout:15];(node[${category.filter}](${south},${west},${north},${east});way[${category.filter}](${south},${west},${north},${east}););out center tags 40;`;
-  const res = await fetch("https://overpass-api.de/api/interpreter", {
-    method: "POST",
-    headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" },
-    body: `data=${encodeURIComponent(ql)}`,
-    signal: AbortSignal.timeout(22000),
-    cache: "no-store",
-  });
-  if (!res.ok) return [];
-  const data = (await res.json()) as { elements?: OsmElement[] };
+  // Espelhos públicos do Overpass: o principal vive lotado (502), então
+  // tentamos em cadeia até um responder com JSON válido.
+  const mirrors = [
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ];
+  let data: { elements?: OsmElement[] } | null = null;
+  for (const mirror of mirrors) {
+    try {
+      const res = await fetch(mirror, {
+        method: "POST",
+        headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" },
+        body: `data=${encodeURIComponent(ql)}`,
+        signal: AbortSignal.timeout(25000),
+        cache: "no-store",
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as { elements?: OsmElement[] };
+      if (Array.isArray(json.elements)) { data = json; break; }
+    } catch {
+      // próximo espelho
+    }
+  }
+  if (!data) return [];
 
   const prospects: FoundProspect[] = [];
   for (const el of data.elements ?? []) {
