@@ -26,6 +26,8 @@ const UA =
 
 function decodeEntities(s: string): string {
   return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCharCode(parseInt(n, 16)))
     .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ");
 }
@@ -332,8 +334,20 @@ export async function runResearch(
   }
   if (!all.length) throw new Error("A busca pública não retornou resultados agora. Tente de novo em alguns minutos.");
 
-  const ai = await aiExtract(all, query, businessContext);
-  const found = ai ?? all
+  // Relevância mínima: o resultado precisa citar algum termo da busca
+  // (sem acento, singular/plural) no título ou no trecho — corta lixo
+  // de motor que devolve página fora do tema.
+  const terms = normalizeName(query).split(" ")
+    .filter((w) => w.length > 3)
+    .map((w) => w.replace(/s$/, ""));
+  const relevant = all.filter((r) => {
+    if (!terms.length) return true;
+    const text = normalizeName(`${r.title} ${r.snippet}`);
+    return terms.some((t) => text.includes(t));
+  });
+
+  const ai = await aiExtract(relevant, query, businessContext);
+  const found = ai ?? relevant
     .map((r) => qualify(r, query))
     .filter((p): p is FoundProspect => p !== null);
 
